@@ -4,6 +4,7 @@
 use crate::Ctx;
 use rokast_core::privops::Installed;
 use rokast_core::pyfmt::repr;
+use rokast_core::WIFI_DIRECT;
 use rokast_core::{
     audio, capture, conf, ctrl, extend, fit, joinlog, lan, over_lan, paths, proc, selftest, update, wayland,
 };
@@ -45,10 +46,15 @@ pub fn run(ctx: &Ctx, args: &[String]) -> ! {
     let mut c = Checks { ok: true };
     let link = over_lan::parse_link(&conf["LINK"]).unwrap_or_else(|e| {
         c.chk("LINK setting", false, &e);
-        "direct"
+        over_lan::LINK_DEFAULT
     });
-    let direct = link != "lan"; // LINK=lan needs nothing of Wi-Fi Direct: its checks are left out
-    let tools: &[&str] = if direct { &["ffmpeg", "wpa_cli", "dhcpcd", "iw"] } else { &["ffmpeg", "ip"] };
+    // LINK=lan needs nothing of Wi-Fi Direct: its checks are left out
+    let direct = link != "lan" && WIFI_DIRECT;
+    let tools: &[&str] = match direct {
+        true => &["ffmpeg", "wpa_cli", "dhcpcd", "iw"],
+        false if cfg!(target_os = "freebsd") => &["ffmpeg"],
+        false => &["ffmpeg", "ip"],
+    };
     for t in tools {
         c.chk(&format!("{t} installed"), proc::which(t, env).is_some(), "");
     }
@@ -186,7 +192,8 @@ pub fn run(ctx: &Ctx, args: &[String]) -> ! {
             _ => c.chk("TV screen", false, "a crashed session left the TV screen in place: run rokast doctor --fix"),
         }
     }
-    if direct || conf["SCREEN"] == "extend" {
+    // FreeBSD has only the second screen that xrandr makes, without the helper
+    if direct || (conf["SCREEN"] == "extend" && !cfg!(target_os = "freebsd")) {
         let privs = rokast_core::privops::install_status(env);
         match &privs.helper {
             Some(p) => c.chk(&format!("privileged helper: {}", p.display()), true, ""),
