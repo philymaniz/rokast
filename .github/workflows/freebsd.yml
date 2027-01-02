@@ -1,0 +1,42 @@
+# tests/check.sh (fmt, clippy, tests, parity, the app's build and tests, shellcheck) on FreeBSD, in a virtual machine
+# on the Linux runner: GitHub has no FreeBSD runners. Only when the code it covers changes, and on demand.
+# The action is pinned by commit. That commit names the releases it downloads the FreeBSD image and QEMU from.
+name: freebsd
+
+on:
+  push:
+    branches: [alpha, beta, main]
+    paths: ["src/**", "ui/**", "Cargo.toml", "Cargo.lock", "scripts/**", "packaging/**", "tests/**",
+            ".github/workflows/freebsd.yml"]
+  pull_request:
+    paths: ["src/**", "ui/**", "Cargo.toml", "Cargo.lock", "scripts/**", "packaging/**", "tests/**",
+            ".github/workflows/freebsd.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: cpa.sh {0} --sync-files none   # runs the step in the virtual machine
+    steps:
+      - uses: actions/checkout@v4
+      - name: start FreeBSD
+        uses: cross-platform-actions/action@db61eca8a6cb4d8310b1822dc596b86eac820d4e   # v1.9.0
+        with:
+          operating_system: freebsd
+          version: "15.2"
+          cpu_count: 4
+          memory: 8G
+          sync_files: runner-to-vm
+      - name: packages
+        run: sudo pkg install -y git rust gtk4 pkgconf hs-ShellCheck gsed
+      - name: tests/check.sh (GNU sed as sed, for scripts/promote)
+        run: |
+          mkdir -p ~/bin
+          ln -s /usr/local/bin/gsed ~/bin/sed
+          PATH="$HOME/bin:$PATH" bash tests/check.sh
