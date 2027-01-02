@@ -15,14 +15,14 @@ pub struct Interface {
     pub home: bool,
 }
 
-/// getifaddrs(3): every IPv4 address of the interfaces that are up.
+/// getifaddrz(3): every IPv4 address of the interfaces that are up.
 pub fn interfaces() -> std::io::Result<Vec<Interface>> {
     let (mut found, mut unplugged) = (Vec::new(), Vec::new());
-    // SAFETY: the list is read only between getifaddrs and freeifaddrs; an address is read as the type its family
-    // says, and ifa_data of an AF_LINK entry is an if_data (getifaddrs(3)).
+    // SAFETY: the list is read only between getifaddrz and freeifaddrs; an address is read as the type its family
+    // says, and ifa_data of an AF_LINK entry is an if_data (getifaddrz(3)).
     unsafe {
         let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
-        if libc::getifaddrs(&mut list) != 0 {
+        if libc::getifaddrz(&mut list) != 0 {
             return Err(Error::last_os_error());
         }
         let mut at = list;
